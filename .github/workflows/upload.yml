@@ -2,8 +2,9 @@ name: Upload Video to YouTube
 
 on:
   schedule:
-    - cron: '0 0 * * *'   # every 24 hours (daily at 00:00 UTC)   # every 12 hours
-  workflow_dispatch:          # manual trigger
+    - cron: '0 19 * * *'              # 7:00 PM (checked daily)
+      timezone: 'America/New_York'    # US Eastern, handles EST/EDT
+  workflow_dispatch:                  # manual trigger
 
 concurrency:
   group: youtube-upload
@@ -13,7 +14,27 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+
+    steps:
+      - name: Check if today is a posting day
+        id: gate
+        run: |
+          # Eastern date, minus 12h so a late run still counts for the right day
+          LOCAL_DATE=$(date -d "@$(( $(date +%s) - 43200 ))" +%F -u)
+          DAY=$(( $(date -u -d "$LOCAL_DATE" +%s) / 86400 ))
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ $(( DAY % 2 )) -eq 0 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   upload:
+    needs: check
+    if: needs.check.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
